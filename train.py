@@ -56,7 +56,7 @@ def parse_all_args():
     parser.add_argument("--learning_rate", type=float, default=2e-5, help="Initial learning rate.")
     parser.add_argument("--lr_scheduler", type=str, default="cosine_with_restarts", help="Scheduler type (linear, cosine, constant, etc).")
     parser.add_argument("--lr_warmup_steps", type=int, default=500, help="Number of warmup steps.")
-    parser.add_argument("--alpha", type=float, default=0.5, help="Weight for Multi-task loss (Function level).")
+    parser.add_argument("--alpha", type=float, default=0.4, help="Weight for Multi-task loss (Function level).")
     parser.add_argument("--beta", type=float, default=0.001, help="Weight for Contrastive loss in Feature Fusion.")
     parser.add_argument("--tau", type=float, default=0.1, help="Temperature for Contrastive learning.")
     
@@ -179,7 +179,8 @@ def run_evaluation(models_list, valid_dataloader, tokenizer, accelerator, device
                 F_C=val_F_C,
                 graph_mask=graph_mask,
                 F_C_global=val_F_C_global,
-                is_training=True
+                is_training=True,
+                code_mask=val_tok_code["attention_mask"]
             )
             val_final_k = transformer_model(
                 h_m=val_h_m,
@@ -193,7 +194,8 @@ def run_evaluation(models_list, valid_dataloader, tokenizer, accelerator, device
                 is_training=True,
                 y_f=val_batch.y_f,
                 y_s=val_y_s_2d,
-                L_ag=val_L_ag
+                L_ag=val_L_ag,
+                attention_mask=val_tok_code["attention_mask"]
             )
 
             avg_v_loss = accelerator.gather(v_loss.repeat(batch_size)).mean()
@@ -570,7 +572,7 @@ def main():
                     is_training=True
                 )
                 # Fusion Module
-                h_m, L_ag = fusion_model(F_G_seq=F_G_seq, F_C=F_C, graph_mask=graph_mask, F_C_global=F_C_global, is_training=True)
+                h_m, L_ag = fusion_model(F_G_seq=F_G_seq, F_C=F_C, graph_mask=graph_mask, F_C_global=F_C_global, is_training=True, code_mask=tokenized_code["attention_mask"])
                 
                 # Transformer
                 final_k = transformer_model(h_m=h_m, attention_mask=tokenized_code['attention_mask'])
@@ -590,7 +592,8 @@ def main():
                     is_training=True,
                     y_f=batch_data.y_f,
                     y_s=y_s_2d,
-                    L_ag=L_ag
+                    L_ag=L_ag,
+                    attention_mask=tokenized_code["attention_mask"]
                 )
 
                 # 记录损失并在分布式环境中收集

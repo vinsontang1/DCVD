@@ -6,7 +6,7 @@ class MultiTaskPredictor(nn.Module):
     """
     多任务监督学习
     """
-    def __init__(self, k_dim, num_heads=8, alpha=0.5, beta=0.2):
+    def __init__(self, k_dim, num_heads=8, alpha=0.4, beta=0.001):
         super(MultiTaskPredictor, self).__init__()
         
         self.alpha = alpha
@@ -33,14 +33,26 @@ class MultiTaskPredictor(nn.Module):
         # 将每个Token的特征向量聚合成一维标量
         self.token_to_scalar = nn.Linear(k_dim, 1)
 
-    def forward(self, final_k, line_mask, is_training=True, y_f=None, y_s=None, L_ag=0):
+    def forward(self, final_k, line_mask, is_training=True, y_f=None, y_s=None, L_ag=0, attention_mask=None):
         # 函数级
-        pooled_k = final_k.mean(dim=1)
+        if attention_mask is not None:
+            mask_float = attention_mask.unsqueeze(-1).float()
+            pooled_k = ((final_k * mask_float).sum(dim=1) / mask_float.sum(dim=1).clamp(min=1e-6)).to(final_k.dtype)
+        else:
+            pooled_k = final_k.mean(dim=1)
         logits_f = self.top_mlp(pooled_k).squeeze(-1) 
         prob_f = torch.sigmoid(logits_f)
 
         # 代码级
-        attn_out, _ = self.bottom_self_attn(query=final_k, key=final_k, value=final_k)
+        key_padding_mask = None
+        if attention_mask is not None and attention_mask.bool().any(dim=1).all():
+            key_padding_mask = ~attention_mask.bool()
+        attn_out, _ = self.bottom_self_attn(
+            query=final_k,
+            key=final_k,
+            value=final_k,
+            key_padding_mask=key_padding_mask
+        )
         mlp_out = self.bottom_mlp(attn_out)
         norm_out = self.bottom_norm(final_k + mlp_out)
         

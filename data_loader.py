@@ -63,7 +63,7 @@ class VulDataLoader:
                 # 创建全0张量
                 dense_y_s = torch.zeros(self.max_safe_lines, dtype=torch.float)
                 for flaw_idx in data.y_s.tolist():
-                    if flaw_idx < self.max_safe_lines:
+                    if 0 <= flaw_idx < self.max_safe_lines:
                         dense_y_s[flaw_idx] = 1.0
                             
                 # 挂载为新的属性PyG DataLoader会将其自动堆叠为 [Batch, self.max_safe_lines]

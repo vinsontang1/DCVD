@@ -37,7 +37,7 @@ class FeatureFusionModule(nn.Module):
         labels = torch.arange(F_G_global.size(0), device=F_G_global.device)
         return F.cross_entropy(sim_matrix, labels)
 
-    def forward(self, F_G_seq, F_C, graph_mask=None, F_C_global=None, is_training=True):
+    def forward(self, F_G_seq, F_C, graph_mask=None, F_C_global=None, is_training=True, code_mask=None):
         """
         F_G_seq: (Batch, Nodes, hidden_dim)
         F_C: (Batch, Seq_Len, hidden_dim)
@@ -70,6 +70,9 @@ class FeatureFusionModule(nn.Module):
 
         # (B, Nodes, D) x (B, D, Seq) -> (B, Nodes, Seq)
         score_G_C = torch.matmul(Q_G, K_C.transpose(1, 2)) / (self.hidden_dim ** 0.5)
+        if code_mask is not None:
+            expanded_code_mask = code_mask.bool().unsqueeze(1)
+            score_G_C = score_G_C.masked_fill(~expanded_code_mask, -1e9)
         attn_G_C = F.softmax(score_G_C, dim=-1)   # 在 Seq 维度归一化
 
         h_G_C = torch.matmul(attn_G_C, V_C)       # (B, Nodes, D)
